@@ -21,6 +21,39 @@ lint:
     cargo fmt --all --check
     cargo clippy --all-targets -- -D warnings
 
+# Run the TypeScript tests (SDK, React hooks, keeper, app).
+test-ts:
+    npm test
+
+# Typecheck all TypeScript workspaces.
+typecheck:
+    npm run typecheck
+
+# Build the mdBook documentation site (needs mdbook).
+docs:
+    node scripts/prepare-book.mjs
+    mdbook build book
+
+# Rebuild contracts and regenerate interface snapshots in contracts/interfaces/.
+snapshots:
+    stellar contract build
+    bash scripts/contract-snapshots.sh
+
+# Verify contracts/interfaces/ matches the built WASM contracts.
+snapshots-check:
+    stellar contract build
+    bash scripts/contract-snapshots.sh --check
+
+# Run local CI checks (contracts, interface snapshots, TypeScript, keeper-rs).
+check: lint build test
+    bash scripts/contract-snapshots.sh --check
+    npm run typecheck
+    npm test
+    npm run build
+    cargo fmt --manifest-path keeper-rs/Cargo.toml --check
+    cargo clippy --manifest-path keeper-rs/Cargo.toml --all-targets -- -D warnings
+    cargo test --manifest-path keeper-rs/Cargo.toml
+
 # Deploy the contracts to testnet via the keeper-bot deploy script.
 deploy-testnet:
     cd keeper-bot && npm install && npm run deploy:testnet

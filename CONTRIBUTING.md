@@ -77,6 +77,12 @@ recipes (`brew install just`, or see their install docs for Linux/Windows):
 just build           # stellar contract build
 just test            # cargo test
 just lint            # cargo fmt --all --check && cargo clippy --all-targets -- -D warnings
+just test-ts         # npm test (TypeScript workspaces)
+just typecheck       # npm run typecheck (TypeScript workspaces)
+just docs            # build the mdBook documentation site (requires mdbook)
+just snapshots       # rebuild contracts and update contracts/interfaces/ snapshots
+just snapshots-check # verify contracts/interfaces/ snapshots match built WASM
+just check           # run local CI checks (contracts, snapshots, TypeScript, keeper-rs)
 just deploy-testnet  # keeper-bot's deploy:testnet script
 just demo            # keeper-bot's end-to-end testnet demo
 just keeper          # run the keeper bot
