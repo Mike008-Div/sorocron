@@ -141,7 +141,7 @@ args:     [contract_to_protect, threshold_ledgers, extend_to_ledgers]
 interval: 86400   (check daily)
 ```
 
-Each run extends the protected contract's **instance and code** TTL to `extend_to` whenever it has dropped below `threshold` (and does nothing otherwise). `extend_to` is capped at the network maximum. The job is paid for like any other, so the protocol never has to run its own bot.
+Each run requests that the protected contract's **instance and code** TTL be extended to `extend_to` ledgers (capped at the network maximum); the host only performs the extension when the TTL has dropped below `threshold` and leaves it unchanged otherwise. Because a contract cannot read another contract's TTL, `extend` always publishes `TtlExtended` and returns the capped `extend_to` target even when no extension occurred. The job is paid for like any other, so the protocol never has to run its own bot.
 
 Limitation: a contract can only extend another contract's instance and code, not its persistent storage entries. Contracts that need persistent data kept alive should expose a permissionless `extend_ttl` function that bumps their own entries, and schedule that directly; [`examples/self-extending`](../contracts/examples/self-extending) shows the pattern, with a test that the data lapses when the job is removed.
 

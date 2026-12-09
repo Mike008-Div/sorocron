@@ -29,6 +29,12 @@ pub enum Error {
     TooManyContracts = 2,
 }
 
+/// Published by `extend` and `extend_many` for each contract checked.
+///
+/// `threshold` and `extend_to` are the requested parameters (`extend_to`
+/// capped at the network maximum); the host only extends the contract's TTL
+/// when it is currently below `threshold`, so this event is published even
+/// when no extension took place.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TtlExtended {
@@ -43,9 +49,11 @@ pub struct TtlGuardian;
 
 #[contractimpl]
 impl TtlGuardian {
-    /// If `contract`'s instance or code TTL is below `threshold` ledgers,
-    /// extends it to `extend_to` ledgers. `extend_to` is capped at the
-    /// network's maximum TTL. Returns the `extend_to` that was applied.
+    /// Requests that `contract`'s instance and code TTL be extended to
+    /// `extend_to` ledgers if it is below `threshold` ledgers. `extend_to` is
+    /// capped at the network's maximum TTL, and the host leaves the TTL
+    /// unchanged when it is already at or above `threshold`. Always publishes
+    /// [`TtlExtended`] and returns the capped `extend_to` target.
     pub fn extend(
         env: Env,
         contract: Address,
@@ -57,8 +65,10 @@ impl TtlGuardian {
 
     /// Like `extend`, but for several contracts in one call. Every contract
     /// gets the same `threshold`/`extend_to`. Bounded to `MAX_EXTEND_MANY`
-    /// contracts so one job can't grow unboundedly expensive.
-    /// Returns the `extend_to` applied to each, in the same order.
+    /// contracts so one job can't grow unboundedly expensive. Always publishes
+    /// [`TtlExtended`] for each contract and returns the capped `extend_to`
+    /// target for each, in the same order, even when a contract's TTL was
+    /// already at or above `threshold`.
     pub fn extend_many(
         env: Env,
         contracts: Vec<Address>,
@@ -98,7 +108,7 @@ mod test {
     use super::{Error, TtlGuardian, TtlGuardianClient};
     use soroban_sdk::{
         contract, contractimpl,
-        testutils::{Deployer as _, Ledger},
+        testutils::{Deployer as _, Events as _, Ledger},
         Address, Env,
     };
 
@@ -133,9 +143,18 @@ mod test {
     fn leaves_ttl_alone_above_threshold() {
         let (env, dummy, guardian) = setup();
         let before = env.deployer().get_contract_instance_ttl(&dummy);
+        let target = before + 10_000;
 
-        guardian.extend(&dummy, &(before / 2), &(before + 10_000));
+        assert_eq!(guardian.extend(&dummy, &(before / 2), &target), target);
         assert_eq!(env.deployer().get_contract_instance_ttl(&dummy), before);
+        assert_eq!(
+            env.events()
+                .all()
+                .filter_by_contract(&guardian.address)
+                .events()
+                .len(),
+            1
+        );
     }
 
     #[test]
