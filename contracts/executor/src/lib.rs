@@ -51,9 +51,18 @@ impl Executor {
 mod test {
     use super::{Executor, ExecutorClient};
     use soroban_sdk::{
-        contract, contractimpl, testutils::Address as _, vec, Address, Env, IntoVal, Symbol,
-        TryFromVal, Val, Vec,
+        contract, contracterror, contractimpl,
+        testutils::Address as _,
+        vec,
+        xdr::{ScErrorCode, ScErrorType},
+        Address, Env, Error, IntoVal, Symbol, TryFromVal, Val, Vec,
     };
+
+    #[contracterror]
+    #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+    pub enum EchoError {
+        Boom = 7,
+    }
 
     #[contract]
     pub struct Echo;
@@ -62,6 +71,14 @@ mod test {
     impl Echo {
         pub fn echo(_env: Env, value: u32) -> u32 {
             value
+        }
+
+        pub fn fail(_env: Env) -> Result<(), EchoError> {
+            Err(EchoError::Boom)
+        }
+
+        pub fn boom(_env: Env) {
+            panic!("target panicked");
         }
     }
 
@@ -98,5 +115,46 @@ mod test {
 
         let args: Vec<Val> = vec![&env, 7u32.into_val(&env)];
         executor.execute(&echo, &Symbol::new(&env, "echo"), &args);
+    }
+
+    #[test]
+    fn forwards_target_contract_error() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_, executor, echo) = setup(&env);
+        let echo_client = EchoClient::new(&env, &echo);
+
+        let direct = echo_client.try_fail().unwrap_err();
+        let forwarded = executor
+            .try_execute(&echo, &Symbol::new(&env, "fail"), &vec![&env])
+            .unwrap_err();
+
+        assert_eq!(direct, Ok(EchoError::Boom));
+        assert_eq!(
+            forwarded,
+            Ok(Error::from_contract_error(EchoError::Boom as u32))
+        );
+    }
+
+    #[test]
+    fn forwards_target_panic() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_, executor, echo) = setup(&env);
+        let echo_client = EchoClient::new(&env, &echo);
+
+        let direct = echo_client.try_boom().unwrap_err();
+        let forwarded = executor
+            .try_execute(&echo, &Symbol::new(&env, "boom"), &vec![&env])
+            .unwrap_err();
+
+        assert_eq!(forwarded, direct);
+        assert_eq!(
+            forwarded,
+            Ok(Error::from_type_and_code(
+                ScErrorType::Context,
+                ScErrorCode::InvalidAction
+            ))
+        );
     }
 }
